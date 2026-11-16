@@ -603,6 +603,7 @@ internal constructor(
                     height = track.dimensions.height
                     source = resolveVideoTrackSource(track, options).toProto()
                     addAllLayers(videoLayers)
+                    addAllPacketTrailerFeatures(options.packetTrailerFeatures.sorted().map { it.toProto() })
 
                     addSimulcastCodecs(
                         with(SimulcastCodec.newBuilder()) {
@@ -1733,6 +1734,26 @@ abstract class BaseVideoTrackPublishOptions {
      * When set to null, it defaults to H180 and H360.
      */
     abstract val simulcastLayers: List<VideoPreset>?
+
+    /**
+     * Per-frame metadata the publisher appends to each encoded frame as a packet trailer.
+     * Declaring a feature lets the server forward the trailer to subscribers that understand it.
+     */
+    open val packetTrailerFeatures: Set<PacketTrailerFeature> = emptySet()
+}
+
+/** A kind of per-frame metadata carried in a video track's packet trailer. */
+enum class PacketTrailerFeature {
+    USER_TIMESTAMP,
+    FRAME_ID,
+    USER_DATA,
+    ;
+
+    internal fun toProto(): LivekitModels.PacketTrailerFeature = when (this) {
+        USER_TIMESTAMP -> LivekitModels.PacketTrailerFeature.PTF_USER_TIMESTAMP
+        FRAME_ID -> LivekitModels.PacketTrailerFeature.PTF_FRAME_ID
+        USER_DATA -> LivekitModels.PacketTrailerFeature.PTF_USER_DATA
+    }
 }
 
 // Remember when adding any defaults to add it in the copy constructor of VideoTrackPublishOptions.
@@ -1744,6 +1765,7 @@ data class VideoTrackPublishDefaults(
     override val backupCodec: BackupVideoCodec? = null,
     override val degradationPreference: RtpParameters.DegradationPreference? = null,
     override val simulcastLayers: List<VideoPreset>? = null,
+    override val packetTrailerFeatures: Set<PacketTrailerFeature> = emptySet(),
 ) : BaseVideoTrackPublishOptions()
 
 data class VideoTrackPublishOptions(
@@ -1757,6 +1779,7 @@ data class VideoTrackPublishOptions(
     override val stream: String? = null,
     override val degradationPreference: RtpParameters.DegradationPreference? = null,
     override val simulcastLayers: List<VideoPreset>? = null,
+    override val packetTrailerFeatures: Set<PacketTrailerFeature> = emptySet(),
 ) : BaseVideoTrackPublishOptions(), TrackPublishOptions {
     constructor(
         name: String? = null,
@@ -1774,6 +1797,7 @@ data class VideoTrackPublishOptions(
         stream = stream,
         degradationPreference = base.degradationPreference,
         simulcastLayers = base.simulcastLayers,
+        packetTrailerFeatures = base.packetTrailerFeatures,
     )
 
     fun createBackupOptions(): VideoTrackPublishOptions? {
