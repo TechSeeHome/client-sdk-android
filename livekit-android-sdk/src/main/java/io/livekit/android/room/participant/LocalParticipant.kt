@@ -604,6 +604,7 @@ internal constructor(
                     height = track.dimensions.height
                     source = resolveVideoTrackSource(track, options).toProto()
                     addAllLayers(videoLayers)
+                    addAllPacketTrailerFeatures(options.frameMetadataFeatures.toProto())
 
                     addSimulcastCodecs(
                         with(SimulcastCodec.newBuilder()) {
@@ -1737,6 +1738,48 @@ abstract class BaseVideoTrackPublishOptions {
      * When set to null, it defaults to H180 and H360.
      */
     abstract val simulcastLayers: List<VideoPreset>?
+
+    /**
+     * The per-frame metadata this track's encoded frames carry, declared to the server on publish.
+     *
+     * Defaults to none.
+     *
+     * @see FrameMetadataFeatures
+     */
+    open val frameMetadataFeatures: FrameMetadataFeatures = FrameMetadataFeatures()
+}
+
+/**
+ * The kinds of per-frame metadata a published video track carries in its packet trailer.
+ *
+ * Declaring a feature tells the server that the track's encoded frames end with a packet trailer
+ * holding that field, so the server passes the trailer on to subscribers that can read it.
+ *
+ * This only declares the features. The SDK does not write the trailer: the frames must already
+ * carry it when they leave the encoder, for example from a
+ * [io.livekit.android.LiveKitOverrides.videoEncoderFactory].
+ *
+ * ```
+ * val options = VideoTrackPublishOptions(
+ *     videoCodec = VideoCodec.H264.codecName,
+ *     frameMetadataFeatures = FrameMetadataFeatures(userTimestamp = true, frameId = true),
+ * )
+ * room.localParticipant.publishVideoTrack(track, options)
+ * ```
+ */
+data class FrameMetadataFeatures(
+    /** A capture timestamp set by the publisher. */
+    val userTimestamp: Boolean = false,
+    /** A frame identifier set by the publisher. */
+    val frameId: Boolean = false,
+    /** Opaque bytes set by the publisher. */
+    val userData: Boolean = false,
+) {
+    internal fun toProto(): List<LivekitModels.PacketTrailerFeature> = buildList {
+        if (userTimestamp) add(LivekitModels.PacketTrailerFeature.PTF_USER_TIMESTAMP)
+        if (frameId) add(LivekitModels.PacketTrailerFeature.PTF_FRAME_ID)
+        if (userData) add(LivekitModels.PacketTrailerFeature.PTF_USER_DATA)
+    }
 }
 
 // Remember when adding any defaults to add it in the copy constructor of VideoTrackPublishOptions.
@@ -1748,6 +1791,7 @@ data class VideoTrackPublishDefaults(
     override val backupCodec: BackupVideoCodec? = null,
     override val degradationPreference: RtpParameters.DegradationPreference? = null,
     override val simulcastLayers: List<VideoPreset>? = null,
+    override val frameMetadataFeatures: FrameMetadataFeatures = FrameMetadataFeatures(),
 ) : BaseVideoTrackPublishOptions()
 
 data class VideoTrackPublishOptions(
@@ -1761,6 +1805,7 @@ data class VideoTrackPublishOptions(
     override val stream: String? = null,
     override val degradationPreference: RtpParameters.DegradationPreference? = null,
     override val simulcastLayers: List<VideoPreset>? = null,
+    override val frameMetadataFeatures: FrameMetadataFeatures = FrameMetadataFeatures(),
 ) : BaseVideoTrackPublishOptions(), TrackPublishOptions {
     constructor(
         name: String? = null,
@@ -1778,6 +1823,7 @@ data class VideoTrackPublishOptions(
         stream = stream,
         degradationPreference = base.degradationPreference,
         simulcastLayers = base.simulcastLayers,
+        frameMetadataFeatures = base.frameMetadataFeatures,
     )
 
     fun createBackupOptions(): VideoTrackPublishOptions? {
