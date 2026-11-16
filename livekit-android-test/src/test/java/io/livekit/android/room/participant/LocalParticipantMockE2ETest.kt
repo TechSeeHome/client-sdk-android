@@ -284,6 +284,61 @@ class LocalParticipantMockE2ETest : MockE2ETest() {
         assertEquals(publishOptions.stream, sentRequest.addTrack.stream)
     }
 
+    private suspend fun publishVideoTrackAndGetAddTrackRequest(options: VideoTrackPublishOptions?): LivekitRtc.AddTrackRequest {
+        wsFactory.ws.clearRequests()
+        if (options != null) {
+            room.localParticipant.publishVideoTrack(createLocalTrack(), options)
+        } else {
+            room.localParticipant.publishVideoTrack(createLocalTrack())
+        }
+        val requestString = wsFactory.ws.sentRequests.first().toPBByteString()
+        return LivekitRtc.SignalRequest.newBuilder()
+            .mergeFrom(requestString)
+            .build()
+            .addTrack
+    }
+
+    @Test
+    fun publishVideoTrackDeclaresNoFrameMetadataFeaturesByDefault() = runTest {
+        connect()
+
+        val addTrack = publishVideoTrackAndGetAddTrackRequest(options = null)
+
+        assertTrue(addTrack.packetTrailerFeaturesList.isEmpty())
+    }
+
+    @Test
+    fun publishVideoTrackDeclaresFrameMetadataFeatures() = runTest {
+        connect()
+
+        val addTrack = publishVideoTrackAndGetAddTrackRequest(
+            VideoTrackPublishOptions(
+                frameMetadataFeatures = FrameMetadataFeatures(userTimestamp = true, frameId = true, userData = true),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                LivekitModels.PacketTrailerFeature.PTF_USER_TIMESTAMP,
+                LivekitModels.PacketTrailerFeature.PTF_FRAME_ID,
+                LivekitModels.PacketTrailerFeature.PTF_USER_DATA,
+            ),
+            addTrack.packetTrailerFeaturesList,
+        )
+    }
+
+    @Test
+    fun publishVideoTrackDeclaresFrameMetadataFeaturesFromRoomDefaults() = runTest {
+        room.videoTrackPublishDefaults = room.videoTrackPublishDefaults.copy(
+            frameMetadataFeatures = FrameMetadataFeatures(frameId = true),
+        )
+        connect()
+
+        val addTrack = publishVideoTrackAndGetAddTrackRequest(options = null)
+
+        assertEquals(listOf(LivekitModels.PacketTrailerFeature.PTF_FRAME_ID), addTrack.packetTrailerFeaturesList)
+    }
+
     @Test
     fun unpublishStopsVideoTransceiver() = runTest {
         connect()
